@@ -38,7 +38,7 @@ class TorchDEPO(jlab_opt_control.Agent):
         depo_log.info('Running TorchDEPO __init__')
         self.actor_model = None
         self.ntrain_calls = 0
-        self.env = env
+        self.env = env.unwrapped
         # train_actor() unrolls its own rollout through this private copy
         # rather than the live env the driver is stepping through the
         # "real" episode, so training no longer corrupts the driver's
@@ -115,38 +115,56 @@ class TorchDEPO(jlab_opt_control.Agent):
 
         self.actor_model.save_cfg()
 
-    def train_actor(self):
+    def train_actor(self, n_steps=None):
         """Unroll the current actor unroll_steps forward through the
         differentiable env and backprop the discounted, done-masked sum of
         rewards straight into the actor's weights. No explicit "tape" is
         needed -- torch builds the graph automatically as long as nothing
         along this path is .detach()'d or wrapped in no_grad() by the env's
         own step()."""
-        states, _ = self.train_env.reset(batch_size=self.rollout_batch_size)
+        episodic_states, _ = self.env.reset(batch_size=self.rollout_batch_size)
+        episodic_states = episodic_states.detach()
+        self.train_env.reset(batch_size=self.rollout_batch_size)
+        self.train_env._state = episodic_states.clone().detach()
+        
+        if n_steps is None:
+            n_steps = 1
+        
+        episodic_reward = torch.zeros(self.rollout_batch_size, 1)
+        for episodic_step in range(n_steps):
+            discounted_return = torch.zeros(self.rollout_batch_size, 1)
+            mask = torch.ones(self.rollout_batch_size, 1)
 
-        discounted_return = torch.zeros(self.rollout_batch_size, 1)
-        mask = torch.ones(self.rollout_batch_size, 1)
+            self.train_env._state = episodic_states.clone().detach()
+            self.env._state = episodic_states.clone().detach()
+            episodic_states = episodic_states.detach()
+            states = episodic_states.clone().detach()
+            for k in range(self.unroll_steps):
+                actions = self.actor_model(states)
+                states, reward, terminated, truncated, _ = self.train_env.step(actions)
 
-        for k in range(self.unroll_steps):
-            actions = self.actor_model(states)
-            states, reward, terminated, truncated, _ = self.train_env.step(actions)
+                reward = reward.reshape(-1, 1).to(torch.float32)
+                discounted_return = discounted_return + (self.gamma ** k) * reward * mask
+                done = torch.logical_or(terminated.bool(), truncated.bool()).reshape(-1, 1).to(torch.float32)
 
-            reward = reward.reshape(-1, 1).to(torch.float32)
-            discounted_return = discounted_return + (self.gamma ** k) * reward * mask
+                if k == 0:
+                    next_state, _, _, _, _ = self.env.step(actions)
+                    episodic_states = next_state.clone().detach()
+                    episodic_reward = episodic_reward + reward * mask
 
-            done = torch.logical_or(terminated.bool(), truncated.bool()).reshape(-1, 1).to(torch.float32)
-            mask = mask * (1.0 - done)
+                mask = mask * (1.0 - done)
 
-        scalar_return = discounted_return.mean()
-        loss = -scalar_return
+            scalar_return = discounted_return.mean()
+            loss = -scalar_return
 
-        self.actor_optimizer.zero_grad()
-        loss.backward()
-        self.actor_optimizer.step()
+            self.actor_optimizer.zero_grad()
+            loss.backward()
+            self.actor_optimizer.step()
 
-        return loss.detach(), scalar_return.detach()
 
-    def train(self):
+        return loss.detach(), scalar_return.detach(), episodic_reward.mean().detach()
+
+    def train(self, n_steps=None):
         """ Method used to train """
         self.ntrain_calls += 1
         if self.ntrain_calls % self.lr_decay_interval == 0:
@@ -154,10 +172,11 @@ class TorchDEPO(jlab_opt_control.Agent):
                 if group['lr'] > self.min_lr:
                     group['lr'] *= self.decay_rate
 
-        actor_loss, discounted_return = self.train_actor()
+        actor_loss, discounted_return, episodic_reward = self.train_actor(n_steps=n_steps)
 
         self.writer.add_scalar('Actor Loss', actor_loss.item(), self.ntrain_calls)
         self.writer.add_scalar('Discounted Return', discounted_return.item(), self.ntrain_calls)
+        self.writer.add_scalar('Episodic Reward', episodic_reward.item(), self.ntrain_calls)
 
         return discounted_return
 
