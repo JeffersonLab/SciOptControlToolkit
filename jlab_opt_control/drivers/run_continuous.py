@@ -53,14 +53,6 @@ run_openai_log = logging.getLogger("RunOpenAI")
 run_openai_log.setLevel(logging.INFO)
 logging.basicConfig(format='%(asctime)s %(levelname)s:%(name)s:%(message)s')
 
-# PACEs
-try:
-    import paces.paces_envs as paces_gym
-    from paces.paces_envs.lcls.utils.rescale_observation import RescaleObservation
-    run_openai_log.info("PACEs environments successfully imported")
-except ImportError:
-    run_openai_log.info("PACEs environments not installed")
-
 seed = time.time_ns() % np.power(2, 32)  # Numpy seed must be between 0 and 2^32 - 1
 tf.random.set_seed(seed)
 np.random.seed(seed)
@@ -121,8 +113,7 @@ def create_and_configure_env(env_id, difficulty=None, max_nsteps=0, env_cfg=None
 
     env_creators = {
         'gym': (gym.envs.registry, gym.make),
-        'custom': (custom_gym.list_registered_modules(), custom_gym.make),
-        'paces': (paces_gym.list_registered_modules() if 'paces_gym' in globals() else set(), paces_gym.make if 'paces_gym' in globals() else None)
+        'custom': (custom_gym.list_registered_modules(), custom_gym.make)
     }
 
     for env_type, (registry, make_func) in env_creators.items():

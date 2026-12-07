@@ -14,10 +14,9 @@ the fit.
    paths resolve correctly regardless of the caller's working directory).
 2. **Build the environment and agent through their registries** — never by
    importing a class directly. `run_continuous.py`'s `create_and_configure_env()`
-   dispatches across `gym.envs.registry`, `jlab_opt_control.envs`, and
-   (optionally, if installed) an external namespace like `paces_envs`, in
-   that order — first registry containing the id wins. `gym.envs.registry`
-   is also fed by `load_plugin_envs()` (see
+   dispatches across two registries — `gym.envs.registry`, then
+   `jlab_opt_control.envs` — in that order; first registry containing the id
+   wins. `gym.envs.registry` is also fed by `load_plugin_envs()` (see
    `jlab_opt_control/envs/plugin_loading.py`): installed packages declaring
    a `gymnasium.envs` entry point register there at import of
    `jlab_opt_control.envs`. Ids of the lazy form `'some_pkg:SomeEnv-v0'` are
