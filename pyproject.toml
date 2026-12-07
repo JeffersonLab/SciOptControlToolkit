@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jlab_opt_control"
+version = "0.1"
+description = "JLab optimization and controls package"
+authors = [{ name = "Malachi Schram", email = "schram@jlab.org" }]
+requires-python = ">=3.10"
+# Single source of truth for runtime dependencies (replaces requirements.txt;
+# env.yaml mirrors these floors for the conda workflow).
+dependencies = [
+    "numpy>=2.4",
+    "tensorflow>=2.21",
+    "tf-keras>=2.21",
+    "tensorflow-probability>=0.25",
+    "tensorboard>=2.20",
+    "torch>=2.10",
+    "gymnasium[mujoco]>=1.2",
+    "pandas>=3.0",
+    "scipy>=1.17",
+    "tqdm>=4.67",
+    "matplotlib>=3.10",
+    "seaborn>=0.13",
+    "ipykernel>=6.29",
+    "jupyter>=1.1",
+    "unittest2>=1.1",
+]
+
+[tool.setuptools.packages.find]
+include = ["jlab_opt_control*"]
+
+[tool.setuptools.package-data]
+"jlab_opt_control" = ["cfgs/*.cfg"]
