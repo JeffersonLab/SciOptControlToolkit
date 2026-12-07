@@ -1,9 +1,16 @@
+import sys
+import types
 import unittest
+from importlib.metadata import EntryPoint
+
 import numpy as np
 import tensorflow as tf
 import torch
+import gymnasium as gym
+from gymnasium import spaces
 import jlab_opt_control.envs as envs
 from jlab_opt_control.envs.circle_env import Circle2D
+from jlab_opt_control.envs import plugin_loading
 from jlab_opt_control.utils.cfg_utils import cfg_get
 
 
@@ -265,6 +272,87 @@ class TestCircle2DEnvTorchBackend(unittest.TestCase):
     def test_registry_instantiation(self):
         env = envs.make('DnC2s-Circle2D-Diff-Torch-v0')
         self.assertEqual(env.backend, 'torch')
+
+
+class FixturePluginEnv(gym.Env):
+    """Minimal env standing in for an installed third-party env package."""
+
+    action_space = spaces.Box(-1.0, 1.0, shape=(1,), dtype=np.float32)
+    observation_space = spaces.Box(-1.0, 1.0, shape=(1,), dtype=np.float32)
+
+    def reset(self, *, seed=None, options=None):
+        super().reset(seed=seed)
+        return np.zeros(1, dtype=np.float32), {}
+
+    def step(self, action):
+        return np.zeros(1, dtype=np.float32), 0.0, True, False, {}
+
+
+def _register_fixture_env():
+    gym.register(id='FixtureEnv-v0', entry_point=FixturePluginEnv)
+
+
+def _register_namespaced_env():
+    gym.register(id='NS-Fixture-v0', entry_point=FixturePluginEnv)
+
+
+class TestEnvPluginLoading(unittest.TestCase):
+    """Installed packages declaring 'gymnasium.envs' entry points self-register
+    (the plugin system Gymnasium removed in v1.0.0, restored by plugin_loading)."""
+
+    PLUGIN_MODULE = 'fake_gymnasium_env_plugin'
+
+    def setUp(self):
+        module = types.ModuleType(self.PLUGIN_MODULE)
+        module.register_fixture = _register_fixture_env
+        module.register_namespaced = _register_namespaced_env
+        self._saved_module = sys.modules.get(self.PLUGIN_MODULE)
+        sys.modules[self.PLUGIN_MODULE] = module
+        self._saved_eps = plugin_loading.entry_points
+        # 'broken' first: a failed plugin must not leak its id namespace into
+        # the plugins loaded after it.
+        plugin_loading.entry_points = lambda group: [
+            EntryPoint('broken', 'package_that_does_not_exist_xyz:register_envs',
+                       'gymnasium.envs'),
+            EntryPoint('__root__', f'{self.PLUGIN_MODULE}:register_fixture',
+                       'gymnasium.envs'),
+            EntryPoint('fixns', f'{self.PLUGIN_MODULE}:register_namespaced',
+                       'gymnasium.envs'),
+        ]
+
+    def tearDown(self):
+        plugin_loading.entry_points = self._saved_eps
+        if self._saved_module is None:
+            sys.modules.pop(self.PLUGIN_MODULE, None)
+        else:
+            sys.modules[self.PLUGIN_MODULE] = self._saved_module
+        for env_id in ('FixtureEnv-v0', 'fixns/NS-Fixture-v0'):
+            gym.envs.registry.pop(env_id, None)
+
+    def test_plugins_register_into_gymnasium_registry(self):
+        loaded = plugin_loading.load_plugin_envs()
+        # The broken plugin is logged and skipped, not raised.
+        self.assertEqual(loaded, ['__root__', 'fixns'])
+        self.assertIn('FixtureEnv-v0', gym.envs.registry)
+        # Non-'__root__' plugin names namespace the ids they register.
+        self.assertIn('fixns/NS-Fixture-v0', gym.envs.registry)
+
+    def test_gym_make_resolves_discovered_env(self):
+        plugin_loading.load_plugin_envs()
+        env = gym.make('FixtureEnv-v0')
+        self.assertIsInstance(env.unwrapped, FixturePluginEnv)
+        obs, _ = env.reset(seed=0)
+        self.assertEqual(obs.shape, (1,))
+        obs, reward, terminated, truncated, _ = env.step(np.zeros(1, dtype=np.float32))
+        self.assertTrue(terminated)
+        self.assertFalse(truncated)
+
+    def test_lazy_module_colon_id_resolves(self):
+        # The 'module:EnvId-vN' form gym.make accepts (and the driver's gym
+        # branch now forwards): imports the module, then looks the id up.
+        plugin_loading.load_plugin_envs()
+        env = gym.make(f'{self.PLUGIN_MODULE}:FixtureEnv-v0')
+        self.assertIsInstance(env.unwrapped, FixturePluginEnv)
 
 
 if __name__ == '__main__':

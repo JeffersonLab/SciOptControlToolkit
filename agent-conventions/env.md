@@ -57,3 +57,30 @@ action/observation space shape and bounds, `reset()` returns `(obs, info)`,
 `envs.make('your-id')`.
 
 Run `bash utests/run_branch_utests.sh` before considering this done.
+
+## 5. Using an environment from an external package (no SOCT change needed)
+
+An env that lives in its own installable package is consumed via the native
+Gymnasium registry — either discovery or lazy import:
+
+1. Subclass `gymnasium.Env` (Box action/observation spaces — the agents
+   assert it), implement `reset(*, seed=None, options=None) -> (obs, info)`
+   and `step(action) -> (obs, reward, terminated, truncated, info)`.
+2. Register it with `gymnasium.register(id='mypkg/MyEnv-v0',
+   entry_point='mypkg.envs:MyEnv', kwargs={...})` as an import side effect of
+   the package (guard re-registration with `if id not in gym.registry`).
+3. Declare a plugin entry point so trainers discover it automatically:
+
+   ```toml
+   [project.entry-points."gymnasium.envs"]
+   __root__ = "mypkg:register_envs"   # must be module:callable, not a module
+   ```
+
+   `register_envs()` triggers the import from step 2. Gymnasium itself
+   auto-loaded this group only up to v0.29 and removed it in v1.0; within
+   this lab, `load_plugin_envs()` in `jlab_opt_control/envs/plugin_loading.py`
+   restores discovery on Gymnasium >= 1.0 (other trainers must do the same).
+4. `pip install` the package into the trainer's environment, then
+   `--env mypkg/MyEnv-v0` works. Without installation/discovery,
+   `--env 'mypkg:mypkg/MyEnv-v0'` (lazy `module:Id` form) works as long as
+   importing `mypkg` performs the registration.

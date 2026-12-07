@@ -16,9 +16,15 @@ the fit.
    importing a class directly. `run_continuous.py`'s `create_and_configure_env()`
    dispatches across `gym.envs.registry`, `jlab_opt_control.envs`, and
    (optionally, if installed) an external namespace like `paces_envs`, in
-   that order — first registry containing the id wins. If your driver only
-   ever targets `jlab_opt_control` envs, you can skip the multi-registry
-   dispatch and just call `jlab_opt_control.envs.make(...)` directly.
+   that order — first registry containing the id wins. `gym.envs.registry`
+   is also fed by `load_plugin_envs()` (see
+   `jlab_opt_control/envs/plugin_loading.py`): installed packages declaring
+   a `gymnasium.envs` entry point register there at import of
+   `jlab_opt_control.envs`. Ids of the lazy form `'some_pkg:SomeEnv-v0'` are
+   passed straight to `gym.make`, which imports the module on demand. If your
+   driver only ever targets `jlab_opt_control` envs, you can skip the
+   multi-registry dispatch and just call `jlab_opt_control.envs.make(...)`
+   directly.
 3. **Forward only the kwargs that were actually set.** `run_opt()` builds an
    `agent_kwargs` dict and only adds a key when the corresponding CLI value
    isn't `None` — this is what lets an agent's own cfg-driven defaults

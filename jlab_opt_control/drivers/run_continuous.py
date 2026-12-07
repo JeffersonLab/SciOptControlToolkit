@@ -126,7 +126,9 @@ def create_and_configure_env(env_id, difficulty=None, max_nsteps=0, env_cfg=None
     }
 
     for env_type, (registry, make_func) in env_creators.items():
-        if env_id in registry:
+        # Gymnasium ids may carry a lazy-import module prefix ('pkg:Env-v0');
+        # the registry only stores bare ids, so hand those straight to gym.make.
+        if env_id in registry or (env_type == 'gym' and ':' in env_id):
             env_kwargs = {'cfg': env_cfg} if env_cfg is not None else {}
             env = make_func(env_id, **env_kwargs)
             run_openai_log.info(f'Created {env_type} environment: {env_id}')
