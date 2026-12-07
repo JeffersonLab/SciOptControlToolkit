@@ -53,14 +53,6 @@ run_openai_log = logging.getLogger("RunOpenAI")
 run_openai_log.setLevel(logging.INFO)
 logging.basicConfig(format='%(asctime)s %(levelname)s:%(name)s:%(message)s')
 
-# PACEs
-try:
-    import paces.paces_envs as paces_gym
-    from paces.paces_envs.lcls.utils.rescale_observation import RescaleObservation
-    run_openai_log.info("PACEs environments successfully imported")
-except ImportError:
-    run_openai_log.info("PACEs environments not installed")
-
 seed = time.time_ns() % np.power(2, 32)  # Numpy seed must be between 0 and 2^32 - 1
 tf.random.set_seed(seed)
 np.random.seed(seed)
@@ -121,12 +113,13 @@ def create_and_configure_env(env_id, difficulty=None, max_nsteps=0, env_cfg=None
 
     env_creators = {
         'gym': (gym.envs.registry, gym.make),
-        'custom': (custom_gym.list_registered_modules(), custom_gym.make),
-        'paces': (paces_gym.list_registered_modules() if 'paces_gym' in globals() else set(), paces_gym.make if 'paces_gym' in globals() else None)
+        'custom': (custom_gym.list_registered_modules(), custom_gym.make)
     }
 
     for env_type, (registry, make_func) in env_creators.items():
-        if env_id in registry:
+        # Gymnasium ids may carry a lazy-import module prefix ('pkg:Env-v0');
+        # the registry only stores bare ids, so hand those straight to gym.make.
+        if env_id in registry or (env_type == 'gym' and ':' in env_id):
             env_kwargs = {'cfg': env_cfg} if env_cfg is not None else {}
             env = make_func(env_id, **env_kwargs)
             run_openai_log.info(f'Created {env_type} environment: {env_id}')
@@ -337,8 +330,10 @@ def run_episode(env, agent, train=True, max_steps=-1):
         assert isinstance(next_state, np.ndarray), f"Next state should be a numpy array, but got {type(next_state)}"
         assert next_state.shape == (num_states,), f"Next state shape should be ({num_states},), but got {next_state.shape}"
 
-        # Assert reward type
-        assert isinstance(reward, (int, float)), f"Reward should be a number, but got {type(reward)}"
+        # Assert reward type (Gymnasium allows int, float, np.integer,
+        # np.floating; np.float32 is not a float subclass, so check all four)
+        assert isinstance(reward, (int, float, np.integer, np.floating)), \
+            f"Reward should be a number, but got {type(reward)}"
 
         episodic_reward += reward
         done = terminate or truncate

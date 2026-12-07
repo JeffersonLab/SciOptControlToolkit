@@ -8,8 +8,8 @@
 
 ## Directory Organization
 ```
-├── env.yaml                          : Conda setup file with package requirements
-├── setup.py                          : Python setup file with requirements files
+├── env.yaml                          : Conda setup file mirroring package dependencies
+├── pyproject.toml                    : Package metadata; runtime dependencies (pip install -e .)
 ├── README.md                         : Readme documentation
 ├── AGENTS.md                         : Conventions for adding a new agent/model/buffer/env/driver
 ├── agent-conventions                 : Full recipes AGENTS.md points to (per-kind + shared conventions)
