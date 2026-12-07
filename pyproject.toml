@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jlab_opt_control"
-version = "0.1"
+version = "0.2.0"
 description = "JLab optimization and controls package"
 authors = [{ name = "Malachi Schram", email = "schram@jlab.org" }]
 requires-python = ">=3.10"
