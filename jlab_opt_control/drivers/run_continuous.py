@@ -330,8 +330,10 @@ def run_episode(env, agent, train=True, max_steps=-1):
         assert isinstance(next_state, np.ndarray), f"Next state should be a numpy array, but got {type(next_state)}"
         assert next_state.shape == (num_states,), f"Next state shape should be ({num_states},), but got {next_state.shape}"
 
-        # Assert reward type
-        assert isinstance(reward, (int, float)), f"Reward should be a number, but got {type(reward)}"
+        # Assert reward type (Gymnasium allows int, float, np.integer,
+        # np.floating; np.float32 is not a float subclass, so check all four)
+        assert isinstance(reward, (int, float, np.integer, np.floating)), \
+            f"Reward should be a number, but got {type(reward)}"
 
         episodic_reward += reward
         done = terminate or truncate
