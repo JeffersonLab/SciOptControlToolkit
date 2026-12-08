@@ -1,4 +1,4 @@
-from setuptools import setup
+from setuptools import setup, find_packages
 
 setup(
    name='jlab_opt_control',
@@ -6,5 +6,5 @@ setup(
    description='JLab optimization and controls package',
    author='Malachi Schram',
    author_email='schram@jlab.org',
-   packages=['jlab_opt_control']
+   packages=find_packages(include=["jlab_opt_control", "jlab_opt_control.*"]),
 )
