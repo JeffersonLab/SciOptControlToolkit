@@ -1,8 +1,8 @@
 from abc import ABC, abstractmethod
-import tensorflow as tf
+# import tensorflow as tf
 
 
-class Model(tf.keras.Model):
+class Model():
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         """ Define all key variables required for all model """

@@ -122,9 +122,9 @@ class TorchDEPO(jlab_opt_control.Agent):
         needed -- torch builds the graph automatically as long as nothing
         along this path is .detach()'d or wrapped in no_grad() by the env's
         own step()."""
-        episodic_states, _ = self.env.reset(batch_size=self.rollout_batch_size)
+        episodic_states, _ = self.env.reset(options={"batch_size": self.rollout_batch_size})
         episodic_states = episodic_states.detach()
-        self.train_env.reset(batch_size=self.rollout_batch_size)
+        self.train_env.reset(options={"batch_size":self.rollout_batch_size})
         self.train_env._state = episodic_states.clone().detach()
         
         if n_steps is None:
