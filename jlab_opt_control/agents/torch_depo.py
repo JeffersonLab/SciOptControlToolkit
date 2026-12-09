@@ -33,7 +33,7 @@ logging.basicConfig(format='%(asctime)s %(levelname)s:%(name)s:%(message)s')
 
 class TorchDEPO(jlab_opt_control.Agent):
 
-    def __init__(self, env, logdir, cfg='torch_depo.cfg', **kwargs):
+    def __init__(self, env, logdir, reset_state=None, cfg='torch_depo.cfg', **kwargs):
         """ Define all key variables required for all agent """
         depo_log.info('Running TorchDEPO __init__')
         self.actor_model = None
@@ -46,6 +46,7 @@ class TorchDEPO(jlab_opt_control.Agent):
         # TimeLimit (applied by the driver when --nsteps is set) don't
         # support DEPO's batched reset(batch_size=...)/step() contract.
         self.train_env = copy.deepcopy(getattr(env, 'unwrapped', env))
+        self.reset_state = reset_state
 
         try:
             assert "Box" in str(type(env.action_space)), 'Invalid action space'
@@ -123,8 +124,13 @@ class TorchDEPO(jlab_opt_control.Agent):
         along this path is .detach()'d or wrapped in no_grad() by the env's
         own step()."""
         episodic_states, _ = self.env.reset(options={"batch_size": self.rollout_batch_size})
-        episodic_states = episodic_states.detach()
+        if self.reset_state is not None:
+            self.env._state = self.reset_state
+            episodic_states = self.reset_state
+        
         self.train_env.reset(options={"batch_size":self.rollout_batch_size})
+
+        episodic_states = episodic_states.detach()
         self.train_env._state = episodic_states.clone().detach()
         
         if n_steps is None:
